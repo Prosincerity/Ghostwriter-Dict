@@ -39,7 +39,7 @@ class DatabaseAuditTest(unittest.TestCase):
             build_database(source, db, "en", "demo", report_path=report)
             with closing(sqlite3.connect(db)) as connection:
                 rows = dict(connection.execute("SELECT ipa, ipa_reversed FROM dictionary"))
-                self.assertEqual(connection.execute("PRAGMA user_version").fetchone(), (2,))
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone(), (3,))
             self.assertEqual(set(rows), set(values))
             self.assertEqual({ipa:restore_original(key) for ipa,key in rows.items()}, {v:v for v in values})
             data = json.loads(report.read_text())

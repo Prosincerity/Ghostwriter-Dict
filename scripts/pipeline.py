@@ -217,7 +217,7 @@ def build(args):
             cache.run(lambda: build_database(source, database, lang, args.release_version, source_format, audit,
                                              executable if suffix else None), directory,
                       f"database{suffix}", [source, *(engine if suffix else [])], [database, audit],
-                      ["generate_rhyme_db", "ipa_reversal", "ipa_audit", "ipa_tokens", "progress",
+                      ["generate_rhyme_db", "dictionary_format", "ipa_reversal", "ipa_audit", "ipa_tokens", "progress",
                        *(["generate_espeak_ipa"] if suffix else [])],
                       [args.release_version, source_format, version if suffix else None])
             databases.append(database)
@@ -225,7 +225,7 @@ def build(args):
     cache.run(lambda: subprocess.run([sys.executable, SCRIPTS / "package_release.py",
                                       "--release-version", args.release_version], check=True),
               OUT, "package", databases, [*(Path(f"{db}.gz") for db in databases), OUT / "SHA256SUMS"],
-              ["package_release"], [args.release_version, zlib.ZLIB_RUNTIME_VERSION])
+              ["package_release", "dictionary_format"], [args.release_version, zlib.ZLIB_RUNTIME_VERSION])
 
 
 if __name__ == "__main__":

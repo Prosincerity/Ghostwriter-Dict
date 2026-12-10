@@ -89,6 +89,13 @@ Build one database per language and source from rhyme-eligible lists only. Use
 the English Kaikki date as `kaikki-vYYYYMMDD`; provenance stays in filenames,
 not table columns. Each IPA array expands to one `(word, ipa)` row.
 
+Set `PRAGMA user_version` from `scripts/dictionary_format.py` and verify it
+before publishing or packaging. Increment `DATABASE_FORMAT_VERSION` for any
+consumer-incompatible change to the schema, stored keys (including token
+boundaries and serialization), or query semantics. Update the consumer
+documentation and compatibility tests with every bump. A new Kaikki date
+alone does not require a bump.
+
 The production schema is exactly:
 
 ```sql

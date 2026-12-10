@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Iterable, Optional, TextIO
 
 from build_reports import publish_files, write_json
+from dictionary_format import DATABASE_FORMAT_VERSION, require_current_database_format
 from generate_espeak_ipa import call_espeak
 from ipa_audit import Audit
 from ipa_reversal import SOURCES, analyze_source, verified_key
@@ -191,7 +192,7 @@ def build_database(
         connection = sqlite3.connect(part_path)
         connection.execute("PRAGMA journal_mode = OFF")
         connection.execute("PRAGMA synchronous = OFF")
-        connection.execute("PRAGMA user_version = 2")
+        connection.execute(f"PRAGMA user_version = {DATABASE_FORMAT_VERSION}")
         connection.executescript(SCHEMA)
         insert = "INSERT INTO dictionary VALUES (?, ?, ?, ?)"
         for word, ipa, ipa_reversed, assonance in iter_rows(
@@ -205,6 +206,7 @@ def build_database(
 
         connection.executescript(INDEXES)
         connection.commit()
+        require_current_database_format(connection)
         integrity = connection.execute("PRAGMA integrity_check").fetchone()
         if integrity != ("ok",):
             raise ValueError(f"database integrity check failed: {integrity}")
@@ -254,6 +256,7 @@ def main() -> None:
         raise SystemExit(1) from error
 
     print(f"Kaikki release       : {args.release_version}")
+    print(f"Database format      : {DATABASE_FORMAT_VERSION}")
     print(f"Total rows           : {rows:,}")
     print(f"Unique words         : {words:,}")
     print(f"Unrecognized symbols : {sum(unknown.values()):,}")

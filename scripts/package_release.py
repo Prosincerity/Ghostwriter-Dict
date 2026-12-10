@@ -3,10 +3,14 @@
 
 import argparse
 import gzip
-from pathlib import Path
 import re
+import sqlite3
 import sys
+from contextlib import closing
+from pathlib import Path
+
 from build_reports import publish_files, sha256_file, staged_file
+from dictionary_format import require_current_database_format
 
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
@@ -58,6 +62,13 @@ def main() -> None:
     ]
     if missing:
         parser.error("missing or empty databases:\n  " + "\n  ".join(missing))
+
+    for database in databases:
+        try:
+            with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as connection:
+                require_current_database_format(connection)
+        except (sqlite3.Error, ValueError) as error:
+            parser.error(f"{database}: {error}")
 
     manifest = PROJECT_DIR / "out" / "SHA256SUMS"
     staged = []

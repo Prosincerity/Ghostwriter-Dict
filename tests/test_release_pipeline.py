@@ -139,3 +139,23 @@ done
             # The legacy rebuild accepts existing IPA lists, including empty lists.
             run(full=False)
             self.assertNotIn("Building ", run(full=False))
+
+            # A compatibility bump alone rebuilds all six files and archives.
+            contract = scripts / "dictionary_format.py"
+            with closing(sqlite3.connect(out / "en" / f"en_{VERSION}.db")) as connection:
+                (previous_version,) = connection.execute("PRAGMA user_version").fetchone()
+            with contract.open("a") as source:
+                source.write("\nDATABASE_FORMAT_VERSION += 1\n")
+            changed = run(full=False)
+            self.assertIn("Building out/package", changed)
+            for lang in ("en", "de", "tr"):
+                for suffix in ("", "_espeak"):
+                    self.assertIn(f"Building {lang}/database{suffix}\n", changed)
+                    db = out / lang / f"{lang}{suffix}_{VERSION}.db"
+                    with closing(sqlite3.connect(db)) as connection:
+                        self.assertEqual(
+                            connection.execute("PRAGMA user_version").fetchone(),
+                            (previous_version + 1,),
+                        )
+                    self.assertEqual(gzip.decompress(Path(f"{db}.gz").read_bytes()), db.read_bytes())
+            self.assertNotIn("Building ", run(full=False))

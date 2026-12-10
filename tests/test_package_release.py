@@ -2,10 +2,12 @@ import gzip
 import hashlib
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest import mock
 
@@ -14,6 +16,14 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "package_release.py"
 RELEASE = "kaikki-v20260909"
 sys.path.insert(0, str(SCRIPT.parent))
 import package_release
+from dictionary_format import DATABASE_FORMAT_VERSION
+
+
+def create_database(path: Path, word: str) -> None:
+    with closing(sqlite3.connect(path)) as connection, connection:
+        connection.execute(f"PRAGMA user_version = {DATABASE_FORMAT_VERSION}")
+        connection.execute("CREATE TABLE fixture (word TEXT NOT NULL)")
+        connection.execute("INSERT INTO fixture VALUES (?)", (word,))
 
 
 class PackageReleaseTest(unittest.TestCase):
@@ -26,7 +36,7 @@ class PackageReleaseTest(unittest.TestCase):
                 directory.mkdir(parents=True)
                 for source in ("", "_espeak"):
                     database = directory / f"{lang}{source}_{RELEASE}.db"
-                    database.write_bytes(f"new {lang}{source}".encode())
+                    create_database(database, f"{lang}{source}")
                     archive = Path(f"{database}.gz")
                     old_archives[archive] = f"old {lang}{source}".encode()
                     archive.write_bytes(old_archives[archive])
@@ -67,16 +77,17 @@ class PackageReleaseTest(unittest.TestCase):
             scripts.mkdir()
             shutil.copy2(SCRIPT, scripts / SCRIPT.name)
             shutil.copy2(SCRIPT.with_name("build_reports.py"), scripts)
+            shutil.copy2(SCRIPT.with_name("dictionary_format.py"), scripts)
             for lang in ("en", "de", "tr"):
                 directory = root / "out" / lang
                 directory.mkdir(parents=True)
                 for source in ("", "_espeak"):
                     database = directory / f"{lang}{source}_{RELEASE}.db"
-                    content = (f"{lang}{source}".encode() * 1000)
-                    database.write_bytes(content)
+                    create_database(database, f"{lang}{source}")
 
+            command = [sys.executable, str(scripts / SCRIPT.name), "--release-version", RELEASE]
             result = subprocess.run(
-                [sys.executable, str(scripts / SCRIPT.name), "--release-version", RELEASE],
+                command,
                 capture_output=True,
                 text=True,
                 check=True,
@@ -97,6 +108,23 @@ class PackageReleaseTest(unittest.TestCase):
                 sorted(expected_lines, key=lambda line: line.split("  ", 1)[1]),
             )
 
+            published = [*sorted((root / "out").glob("*/*.db.gz")), root / "out" / "SHA256SUMS"]
+            original_bytes = {path: path.read_bytes() for path in published}
+            database = root / "out" / "tr" / f"tr_espeak_{RELEASE}.db"
+            for version in (0, DATABASE_FORMAT_VERSION - 1, DATABASE_FORMAT_VERSION + 1):
+                with self.subTest(version=version):
+                    with closing(sqlite3.connect(database)) as connection:
+                        connection.execute(f"PRAGMA user_version = {version}")
+                    rejected = subprocess.run(command, capture_output=True, text=True, cwd=temp_dir)
+                    self.assertNotEqual(rejected.returncode, 0)
+                    self.assertIn(database.name, rejected.stderr)
+                    self.assertIn(
+                        f"incompatible dictionary format {version}; expected {DATABASE_FORMAT_VERSION}",
+                        rejected.stderr,
+                    )
+                    self.assertNotIn("Compressing", rejected.stderr)
+                    self.assertEqual({path: path.read_bytes() for path in published}, original_bytes)
+
     def test_missing_database_preserves_existing_archive(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -104,6 +132,7 @@ class PackageReleaseTest(unittest.TestCase):
             scripts.mkdir()
             shutil.copy2(SCRIPT, scripts / SCRIPT.name)
             shutil.copy2(SCRIPT.with_name("build_reports.py"), scripts)
+            shutil.copy2(SCRIPT.with_name("dictionary_format.py"), scripts)
             directory = root / "out" / "en"
             directory.mkdir(parents=True)
             archive = directory / f"en_{RELEASE}.db.gz"

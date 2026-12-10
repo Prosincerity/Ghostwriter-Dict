@@ -100,11 +100,23 @@ remain in separate files.
 
 **SQLite.** Each `(word, ipa)` pair becomes one row with `ipa_reversed` and
 `assonance_reversed` search values. Complete audited phoneme tokens are
-reversed into space-separated fields. Format 2 preserves the exact IPA spelling,
+reversed into space-separated fields. The key codec preserves the exact IPA spelling,
 including source whitespace and delimiters. Vowels in `assonance_reversed` remain space-delimited. Unknown IPA
 tokens stop the build and preserve the previous database. For SQLite prefix
 queries, enable `PRAGMA case_sensitive_like = ON`. Compound identity-rhyme
 filtering belongs in the on-device consumer. See [IPA reversal and consumer migration](IPA_REVERSAL.md).
+
+Each database declares its compatibility version in `PRAGMA user_version`.
+The current version is **3**, independent of the Kaikki date in the filename.
+The writer verifies it before publishing and the packager checks all six
+databases before compressing any of them. Consumers should check it before
+installing or querying a dictionary. Rebuild existing files to obtain version 3.
+
+Increment `DATABASE_FORMAT_VERSION` in `scripts/dictionary_format.py` whenever
+a change can break an existing app reader or query, including schema changes,
+IPA token boundaries, escaping, delimiters, and rhyme or assonance key
+semantics. Update the consumer contract and compatibility tests in the same
+change. Ordinary archive refreshes keep the compatibility version.
 
 ## Validation
 
